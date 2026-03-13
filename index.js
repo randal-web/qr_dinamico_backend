@@ -141,6 +141,25 @@ app.get('/r/:id', async (req, res) => {
   }
 });
 
+// API para obtener estadísticas globales de todos los QRs
+app.get('/api/stats/global', async (req, res) => {
+  try {
+    const osStats = await pool.query('SELECT os, COUNT(*) as count FROM scans GROUP BY os ORDER BY count DESC');
+    const browserStats = await pool.query('SELECT browser, COUNT(*) as count FROM scans GROUP BY browser ORDER BY count DESC');
+    const countryStats = await pool.query('SELECT country, COUNT(*) as count FROM scans GROUP BY country ORDER BY count DESC');
+    const deviceStats = await pool.query('SELECT device_type, COUNT(*) as count FROM scans GROUP BY device_type ORDER BY count DESC');
+    
+    res.json({
+      os: osStats.rows,
+      browsers: browserStats.rows,
+      countries: countryStats.rows,
+      devices: deviceStats.rows
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al obtener estadísticas globales' });
+  }
+});
+
 // API para obtener estadísticas detalladas de un QR
 app.get('/api/qrs/:id/stats', async (req, res) => {
   const { id } = req.params;

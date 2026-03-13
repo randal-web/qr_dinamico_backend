@@ -55,8 +55,38 @@ const initDb = async () => {
 
 initDb();
 
-app.use(cors());
+app.use(cors({
+  origin: (origin, callback) => {
+    const allowedOrigins = [
+      process.env.FRONTEND_URL,
+      'http://localhost:5173',
+      'http://localhost:3000'
+    ].filter(Boolean);
+    
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('No permitido por CORS'));
+    }
+  }
+}));
 app.use(express.json());
+
+// Middleware para normalizar URLs (quitar barras finales)
+app.use((req, res, next) => {
+  if (req.path.length > 1 && req.path.endsWith('/')) {
+    const query = req.url.slice(req.path.length);
+    const safepath = req.path.slice(0, -1);
+    res.redirect(301, safepath + query);
+  } else {
+    next();
+  }
+});
+
+// Ruta de salud
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
 
 // Redirección Dinámica con Analíticas
 app.get('/r/:id', async (req, res) => {
@@ -140,6 +170,13 @@ app.delete('/api/qrs/:id', async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3001;
+
+// Middleware de error global para devolver siempre JSON
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).json({ error: 'Algo salió mal en el servidor', message: err.message });
+});
+
 app.listen(PORT, () => {
   console.log(`Servidor corriendo en http://localhost:${PORT}`);
 });

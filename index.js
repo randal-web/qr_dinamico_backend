@@ -6,15 +6,21 @@ const { nanoid } = require('nanoid');
 
 const app = express();
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  user: !process.env.DATABASE_URL ? process.env.DB_USER : undefined,
-  host: !process.env.DATABASE_URL ? process.env.DB_HOST : undefined,
-  database: !process.env.DATABASE_URL ? process.env.DB_NAME : undefined,
-  password: !process.env.DATABASE_URL ? process.env.DB_PASSWORD : undefined,
-  port: !process.env.DATABASE_URL ? process.env.DB_PORT : undefined,
-  ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false
-});
+const poolConfig = process.env.DATABASE_URL 
+  ? { 
+      connectionString: process.env.DATABASE_URL,
+      ssl: { rejectUnauthorized: false }
+    }
+  : {
+      user: process.env.DB_USER,
+      host: process.env.DB_HOST,
+      database: process.env.DB_NAME,
+      password: process.env.DB_PASSWORD,
+      port: process.env.DB_PORT,
+      ssl: false
+    };
+
+const pool = new Pool(poolConfig);
 
 // Inicializar base de datos
 const initDb = async () => {
@@ -39,7 +45,11 @@ const initDb = async () => {
     console.log('Base de datos PostgreSQL inicializada con analíticas');
   } catch (err) {
     console.error('Error al inicializar PostgreSQL:', err);
-    console.log('Asegúrate de haber creado la base de datos "' + process.env.DB_NAME + '" en tu servidor PostgreSQL.');
+    if (!process.env.DATABASE_URL && !process.env.DB_NAME) {
+      console.error('ERROR: No se encontró DATABASE_URL ni variables de conexión individuales (DB_USER, DB_NAME, etc.)');
+    } else {
+      console.log('Asegúrate de haber creado la base de datos "' + (process.env.DB_NAME || 'en DATABASE_URL') + '" en tu servidor PostgreSQL.');
+    }
   }
 };
 

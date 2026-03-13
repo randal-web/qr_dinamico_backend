@@ -6,6 +6,7 @@ const { nanoid } = require('nanoid');
 
 const app = express();
 
+// Configuración del Pool optimizada para Railway
 const poolConfig = process.env.DATABASE_URL 
   ? { 
       connectionString: process.env.DATABASE_URL,
@@ -35,26 +36,22 @@ const initDb = async () => {
       )
     `);
     
-    // Asegurarse de que scan_count existe (en caso de que la tabla ya estuviera creada)
     try {
       await pool.query('ALTER TABLE qrs ADD COLUMN IF NOT EXISTS scan_count INTEGER DEFAULT 0');
     } catch (e) {
-      console.log('La columna scan_count ya existe o hubo un error menor al añadirla');
+      // Ignorar si ya existe
     }
 
     console.log('Base de datos PostgreSQL inicializada con analíticas');
   } catch (err) {
     console.error('Error al inicializar PostgreSQL:', err);
-    if (!process.env.DATABASE_URL && !process.env.DB_NAME) {
-      console.error('ERROR: No se encontró DATABASE_URL ni variables de conexión individuales (DB_USER, DB_NAME, etc.)');
-    } else {
-      console.log('Asegúrate de haber creado la base de datos "' + (process.env.DB_NAME || 'en DATABASE_URL') + '" en tu servidor PostgreSQL.');
-    }
+    console.log('Verifica las variables de entorno de la base de datos.');
   }
 };
 
 initDb();
 
+// Configuración de CORS segura
 app.use(cors({
   origin: (origin, callback) => {
     const allowedOrigins = [
@@ -70,6 +67,7 @@ app.use(cors({
     }
   }
 }));
+
 app.use(express.json());
 
 // Middleware para normalizar URLs (quitar barras finales)
@@ -96,7 +94,6 @@ app.get('/r/:id', async (req, res) => {
     const qr = result.rows[0];
 
     if (qr) {
-      // Incrementar contador de escaneos de forma asíncrona
       pool.query('UPDATE qrs SET scan_count = scan_count + 1 WHERE id = $1', [id])
         .catch(err => console.error('Error incrementando scan_count:', err));
 
@@ -106,10 +103,10 @@ app.get('/r/:id', async (req, res) => {
       }
       return res.redirect(302, url);
     } else {
-      return res.status(404).send('Código QR no encontrado');
+      return res.status(404).json({ error: 'Código QR no encontrado' });
     }
   } catch (err) {
-    res.status(500).send('Error en el servidor');
+    res.status(500).json({ error: 'Error en el servidor' });
   }
 });
 
@@ -171,12 +168,12 @@ app.delete('/api/qrs/:id', async (req, res) => {
 
 const PORT = process.env.PORT || 3001;
 
-// Middleware de error global para devolver siempre JSON
+// Middleware de error global
 app.use((err, req, res, next) => {
   console.error(err.stack);
   res.status(500).json({ error: 'Algo salió mal en el servidor', message: err.message });
 });
 
 app.listen(PORT, () => {
-  console.log(`Servidor corriendo en http://localhost:${PORT}`);
+  console.log(`Servidor corriendo en el puerto ${PORT}`);
 });

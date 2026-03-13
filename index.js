@@ -7,11 +7,13 @@ const { nanoid } = require('nanoid');
 const app = express();
 
 const pool = new Pool({
-  user: process.env.DB_USER,
-  host: process.env.DB_HOST,
-  database: process.env.DB_NAME,
-  password: process.env.DB_PASSWORD,
-  port: process.env.DB_PORT,
+  connectionString: process.env.DATABASE_URL,
+  user: !process.env.DATABASE_URL ? process.env.DB_USER : undefined,
+  host: !process.env.DATABASE_URL ? process.env.DB_HOST : undefined,
+  database: !process.env.DATABASE_URL ? process.env.DB_NAME : undefined,
+  password: !process.env.DATABASE_URL ? process.env.DB_PASSWORD : undefined,
+  port: !process.env.DATABASE_URL ? process.env.DB_PORT : undefined,
+  ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false
 });
 
 // Inicializar base de datos
@@ -22,10 +24,19 @@ const initDb = async () => {
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         target_url TEXT NOT NULL,
+        scan_count INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
-    console.log('Base de datos PostgreSQL inicializada');
+    
+    // Asegurarse de que scan_count existe (en caso de que la tabla ya estuviera creada)
+    try {
+      await pool.query('ALTER TABLE qrs ADD COLUMN IF NOT EXISTS scan_count INTEGER DEFAULT 0');
+    } catch (e) {
+      console.log('La columna scan_count ya existe o hubo un error menor al añadirla');
+    }
+
+    console.log('Base de datos PostgreSQL inicializada con analíticas');
   } catch (err) {
     console.error('Error al inicializar PostgreSQL:', err);
     console.log('Asegúrate de haber creado la base de datos "' + process.env.DB_NAME + '" en tu servidor PostgreSQL.');
@@ -37,7 +48,7 @@ initDb();
 app.use(cors());
 app.use(express.json());
 
-// Redirección Dinámica
+// Redirección Dinámica con Analíticas
 app.get('/r/:id', async (req, res) => {
   const { id } = req.params;
   try {
@@ -45,6 +56,10 @@ app.get('/r/:id', async (req, res) => {
     const qr = result.rows[0];
 
     if (qr) {
+      // Incrementar contador de escaneos de forma asíncrona
+      pool.query('UPDATE qrs SET scan_count = scan_count + 1 WHERE id = $1', [id])
+        .catch(err => console.error('Error incrementando scan_count:', err));
+
       let url = qr.target_url;
       if (!/^https?:\/\//i.test(url)) {
         url = 'http://' + url;
